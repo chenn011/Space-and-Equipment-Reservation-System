@@ -1,0 +1,6 @@
+{
+  "name": "ID Space & Equipment Booking",
+  "description": "工設系空間與器材借用系統研究原型，提供莫蘭迪風格介面、教室與器材借用、後端同步資料與 AI 借用顧問。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

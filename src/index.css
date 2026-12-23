@@ -1,0 +1,277 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Noto Sans TC", system-ui, sans-serif;
+}
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0B0F17;
+  --bg-header: rgba(15, 20, 30, 0.95);
+  --bg-surface: #121824;
+  --bg-surface-hover: #171F2E;
+  --bg-elevated: #171F2E;
+  --bg-input: #0B0F17;
+  --bg-footer: #0F141E;
+  --bg-sticky: #0F141E;
+  --bg-disabled: #141A24;
+
+  --border-line: #1F2A3C;
+  --border-strong: #2B394F;
+  --border-hover: #33445E;
+
+  --ink-primary: #F1F5F9;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
+  --ink-faint: #64748B;
+
+  --accent: #38BDF8;
+  --accent-hover: #7DD3FC;
+  --accent-ink: #061320;
+  --accent-soft-bg: #0F273B;
+  --accent-soft-hover: #14344F;
+  --accent-soft-border: #1E476B;
+  --accent-soft-ink: #7DD3FC;
+
+  --overlay-scrim: rgba(0, 0, 0, 0.72);
+  --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.65);
+  --shadow-card: none;
+  --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+  /* Semantic Status Colors */
+  --st-avail-bg: #0D2B22;
+  --st-avail-hover: #123A2E;
+  --st-avail-fg: #6EE7B7;
+  --st-avail-border: #1B4D3E;
+
+  --st-warn-bg: #2B200E;
+  --st-warn-fg: #FCD34D;
+  --st-warn-body: #FDE68A;
+  --st-warn-border: #594018;
+
+  --st-info-bg: #0F273B;
+  --st-info-fg: #7DD3FC;
+  --st-info-border: #1E476B;
+
+  --st-muted-bg: #1B2330;
+  --st-muted-fg: #94A3B8;
+  --st-muted-border: #2C3748;
+
+  --st-mine-bg: #1B2040;
+  --st-mine-fg: #A5B4FC;
+  --st-mine-border: #353E75;
+
+  --st-err-bg: #2E1418;
+  --st-err-hover: #3F1B21;
+  --st-err-fg: #FDA4AF;
+  --st-err-body: #FECDD3;
+  --st-err-border: #5C232B;
+
+  --st-past-bg: #141A24;
+  --st-past-fg: #64748B;
+  --st-past-border: #1F2937;
+
+  /* Artwork & subtle grid */
+  --art-bg: #0D131F;
+  --art-stroke: #E2E8F0;
+  --art-core: #0B0F17;
+  --grid-line: rgba(148, 163, 184, 0.06);
+
+  /* Highlighted card */
+  --new-card-bg: #131E30;
+  --new-card-border: #38BDF8;
+  --new-card-ring: rgba(56, 189, 248, 0.45);
+
+  /* Scrollbar */
+  --scroll-thumb: #2B394F;
+  --scroll-track: #0B0F17;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #F4F7FB;
+  --bg-header: rgba(255, 255, 255, 0.96);
+  --bg-surface: #FFFFFF;
+  --bg-surface-hover: #F1F5F9;
+  --bg-elevated: #EEF2F7;
+  --bg-input: #F8FAFC;
+  --bg-footer: #FFFFFF;
+  --bg-sticky: #F8FAFC;
+  --bg-disabled: #EEF2F7;
+
+  --border-line: #DCE3EC;
+  --border-strong: #CBD5E1;
+  --border-hover: #94A3B8;
+
+  --ink-primary: #0F172A;
+  --ink-secondary: #334155;
+  --ink-muted: #475569;
+  --ink-faint: #64748B;
+
+  --accent: #0284C7;
+  --accent-hover: #0369A1;
+  --accent-ink: #FFFFFF;
+  --accent-soft-bg: #E0F2FE;
+  --accent-soft-hover: #BAE6FD;
+  --accent-soft-border: #7DD3FC;
+  --accent-soft-ink: #0369A1;
+
+  --overlay-scrim: rgba(15, 23, 42, 0.48);
+  --shadow-modal: 0 24px 60px rgba(15, 23, 42, 0.18);
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-toast: 0 12px 30px rgba(15, 23, 42, 0.16);
+
+  /* Semantic Status Colors (WCAG AA on white) */
+  --st-avail-bg: #ECFDF5;
+  --st-avail-hover: #D1FAE5;
+  --st-avail-fg: #047857;
+  --st-avail-border: #A7F3D0;
+
+  --st-warn-bg: #FFFBEB;
+  --st-warn-fg: #B45309;
+  --st-warn-body: #78350F;
+  --st-warn-border: #FDE68A;
+
+  --st-info-bg: #F0F9FF;
+  --st-info-fg: #0369A1;
+  --st-info-border: #BAE6FD;
+
+  --st-muted-bg: #F1F5F9;
+  --st-muted-fg: #475569;
+  --st-muted-border: #CBD5E1;
+
+  --st-mine-bg: #EEF2FF;
+  --st-mine-fg: #4338CA;
+  --st-mine-border: #C7D2FE;
+
+  --st-err-bg: #FEF2F2;
+  --st-err-hover: #FEE2E2;
+  --st-err-fg: #BE123C;
+  --st-err-body: #9F1239;
+  --st-err-border: #FECDD3;
+
+  --st-past-bg: #F8FAFC;
+  --st-past-fg: #94A3B8;
+  --st-past-border: #E2E8F0;
+
+  /* Artwork & subtle grid */
+  --art-bg: #F8FAFC;
+  --art-stroke: #1E293B;
+  --art-core: #FFFFFF;
+  --grid-line: rgba(15, 23, 42, 0.055);
+
+  /* Highlighted card */
+  --new-card-bg: #F0F9FF;
+  --new-card-border: #0284C7;
+  --new-card-ring: rgba(2, 132, 199, 0.35);
+
+  /* Scrollbar */
+  --scroll-thumb: #CBD5E1;
+  --scroll-track: #F4F7FB;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: hidden;
+    font-size: 14px;
+    line-height: 1.6;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: var(--accent);
+  }
+}
+
+.font-num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Single calm 200ms fade-in animation */
+@keyframes soft-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-in-soft {
+  animation: soft-fade-in 200ms ease-out;
+}
+
+/* Subtle tech grid surface adapting to dark/light */
+.tech-grid-surface {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Highlight ring for newly submitted request */
+@keyframes highlight-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--new-card-ring);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgba(56, 189, 248, 0);
+  }
+}
+
+.newly-submitted-card {
+  border: 2px solid var(--new-card-border);
+  background-color: var(--new-card-bg);
+  animation: highlight-pulse 900ms ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Adaptive scrollbars */
+* {
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  scrollbar-width: thin;
+}
+
+/* Hide scrollbars cleanly for horizontal date pills on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
