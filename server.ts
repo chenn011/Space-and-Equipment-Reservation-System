@@ -7,11 +7,15 @@ import { GoogleGenAI } from '@google/genai';
 import {
   adminCancelBooking,
   adminReviewBooking,
+  applyAdminUsabilityTaskAction,
   applyReviewAction,
   buildCsvFromBookings,
   cancelUserBooking,
   createEquipmentBooking,
   createRoomBooking,
+  createUsabilitySession,
+  deleteUsabilitySession,
+  exportUsabilitySessionTxt,
   filterBookingsForAdmin,
   getAdminAuthConfigStatus,
   getAdminOverview,
@@ -19,8 +23,11 @@ import {
   getPublicUserById,
   getRoomDayCells,
   listAllBookings,
+  listUsabilitySessions,
   listUserBookings,
+  recordSilentUsabilityEvent,
   resetDemoStore,
+  setActiveUsabilityParticipant,
   setupInitialAdminPasscode,
   verifyAdminPasscode,
   verifyCredentials,
@@ -474,6 +481,92 @@ app.get('/api/admin/export.csv', requireAdmin, (req: AuthedRequest, res: Respons
 app.post('/api/admin/reset', requireCsrfHeader, requireAdmin, (_req: AuthedRequest, res: Response) => {
   resetDemoStore();
   res.json({ ok: true });
+});
+
+// ---------------- Silent Usability Tracking (student-side beacon, returns nothing sensitive) ----------------
+app.post('/api/usability/event', requireCsrfHeader, requireAuth, (req: AuthedRequest, res: Response) => {
+  const { taskId, action, durationSeconds, wallStartMs, wallEndMs } = req.body ?? {};
+  recordSilentUsabilityEvent(req.user!.studentId, {
+    taskId: typeof taskId === 'string' ? taskId : undefined,
+    action: typeof action === 'string' ? action : undefined,
+    durationSeconds: typeof durationSeconds === 'number' ? durationSeconds : undefined,
+    wallStartMs: typeof wallStartMs === 'number' ? wallStartMs : undefined,
+    wallEndMs: typeof wallEndMs === 'number' ? wallEndMs : undefined,
+  });
+  res.json({ ok: true });
+});
+
+// ---------------- Admin Usability Testing Console ----------------
+app.get('/api/admin/usability/sessions', requireAdmin, (_req: AuthedRequest, res: Response) => {
+  res.json(listUsabilitySessions());
+});
+
+app.post('/api/admin/usability/sessions', requireCsrfHeader, requireAdmin, (req: AuthedRequest, res: Response) => {
+  const { participantId, experimentDate, notes, setActive } = req.body ?? {};
+  const result = createUsabilitySession({
+    participantId: typeof participantId === 'string' ? participantId : '',
+    experimentDate: typeof experimentDate === 'string' ? experimentDate : undefined,
+    notes: typeof notes === 'string' ? notes : undefined,
+    setActive: setActive !== false,
+  });
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
+  res.status(201).json(result);
+});
+
+app.post('/api/admin/usability/active', requireCsrfHeader, requireAdmin, (req: AuthedRequest, res: Response) => {
+  const raw = req.body?.participantId;
+  const result = setActiveUsabilityParticipant(typeof raw === 'string' ? raw : null);
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
+  res.json(result);
+});
+
+app.post('/api/admin/usability/sessions/:id/task', requireCsrfHeader, requireAdmin, (req: AuthedRequest, res: Response) => {
+  const { taskId, action, durationSeconds, wallStartMs, wallEndMs } = req.body ?? {};
+  const result = applyAdminUsabilityTaskAction(req.params.id, {
+    taskId: typeof taskId === 'string' ? taskId : undefined,
+    action: typeof action === 'string' ? action : undefined,
+    durationSeconds: typeof durationSeconds === 'number' ? durationSeconds : undefined,
+    wallStartMs: typeof wallStartMs === 'number' ? wallStartMs : undefined,
+    wallEndMs: typeof wallEndMs === 'number' ? wallEndMs : undefined,
+  });
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
+  res.json(result);
+});
+
+app.delete('/api/admin/usability/sessions/:id', requireCsrfHeader, requireAdmin, (req: AuthedRequest, res: Response) => {
+  const result = deleteUsabilitySession(req.params.id);
+  if (!result.ok) {
+    res.status(404).json(result);
+    return;
+  }
+  res.json(result);
+});
+
+app.get('/api/admin/usability/sessions/:id/export.txt', requireAdmin, (req: AuthedRequest, res: Response) => {
+  const result = exportUsabilitySessionTxt(req.params.id);
+  if (!result.ok || !result.content || !result.filename) {
+    res.status(404).json({ error: result.error || '找不到指定的受測者紀錄。' });
+    return;
+  }
+  // ASCII-safe fallback + RFC 5987 UTF-8 filename header for non-ASCII participant IDs
+  const asciiFallback = result.filename.replace(/[^\x20-\x7E]/g, '_');
+  const encodedName = encodeURIComponent(result.filename);
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`
+  );
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(result.content);
 });
 
 function compactHourRanges(hours: number[]): string {

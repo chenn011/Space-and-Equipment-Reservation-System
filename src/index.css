@@ -3,6 +3,7 @@
 @theme {
   --font-sans: "Noto Sans TC", system-ui, -apple-system, sans-serif;
   --font-display: "Outfit", "Noto Sans TC", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 :root,
@@ -210,7 +211,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Single calm 200ms fade-in animation */
 @keyframes soft-fade-in {
   from {
     opacity: 0;
@@ -226,7 +226,6 @@
   animation: soft-fade-in 200ms ease-out;
 }
 
-/* Subtle tech grid surface adapting to dark/light */
 .tech-grid-surface {
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
@@ -234,7 +233,6 @@
   background-size: 28px 28px;
 }
 
-/* Highlight ring for newly submitted request */
 @keyframes highlight-pulse {
   0% {
     box-shadow: 0 0 0 0 var(--new-card-ring);
@@ -261,13 +259,11 @@
   }
 }
 
-/* Adaptive scrollbars */
 * {
   scrollbar-color: var(--scroll-thumb) var(--scroll-track);
   scrollbar-width: thin;
 }
 
-/* Hide scrollbars cleanly for horizontal date pills on mobile */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

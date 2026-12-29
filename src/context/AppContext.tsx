@@ -8,6 +8,11 @@ import {
   type ReactNode,
 } from 'react';
 import { api } from '../lib/api';
+import {
+  silentResetTracker,
+  silentTaskComplete,
+  silentTaskStart,
+} from '../lib/silentTracker';
 import type {
   BookingRecord,
   EquipmentAvailabilityItem,
@@ -89,7 +94,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  const [activeTab, setActiveTab] = useState<NavTab>('rooms');
+  const [activeTab, setActiveTabState] = useState<NavTab>('rooms');
   const [myBookings, setMyBookings] = useState<BookingRecord[]>([]);
   const [equipmentDateRange, setEquipmentDateRange] = useState({
     borrowDate: '',
@@ -171,6 +176,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       if (res.ok && res.data.user) {
         setUser(res.data.user);
+        silentResetTracker();
+        silentTaskStart('task-01');
       }
       setAuthChecked(true);
     })();
@@ -190,22 +197,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void refreshEquipment(equipmentDateRange.borrowDate || undefined, equipmentDateRange.returnDate || undefined);
   }, [user, dataVersion, equipmentDateRange.borrowDate, equipmentDateRange.returnDate, refreshBookings, refreshEquipment]);
 
+  const setActiveTab = useCallback((tab: NavTab) => {
+    setActiveTabState(tab);
+    if (tab === 'rooms') {
+      silentTaskStart('task-01');
+    } else if (tab === 'availability') {
+      silentTaskComplete('task-01');
+      silentTaskComplete('task-02');
+      silentTaskStart('task-03');
+    } else if (tab === 'requests') {
+      silentTaskStart('task-05');
+    }
+  }, []);
+
   const login = useCallback(async (studentId: string, password: string) => {
     const res = await api.login(studentId, password);
     if (!res.ok || !res.data.user) {
       return { ok: false, error: res.data.error || '登入失敗', field: res.data.field };
     }
     setUser(res.data.user);
-    setActiveTab('rooms');
+    setActiveTabState('rooms');
     setLoginGreeting(`你好，${res.data.user.name}`);
     setNewlySubmittedId(null);
     setReviewTestMode(false);
     setDataVersion((v) => v + 1);
+    silentResetTracker();
+    silentTaskStart('task-01');
     return { ok: true };
   }, []);
 
   const logout = useCallback(async () => {
     await api.logout();
+    silentResetTracker();
     setUser(null);
     setDetailRoomCode(null);
     setRoomFormPreset(null);
@@ -227,6 +250,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [showToast]);
 
   const showSubmitted = useCallback((booking: BookingRecord, isRevision: boolean) => {
+    if (booking.type === 'room') {
+      silentTaskComplete('task-04');
+    }
     setNewlySubmittedId(booking.id);
     setSubmittedModal({ booking, isRevision });
     setDataVersion((v) => v + 1);
@@ -235,7 +261,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const jumpToBooking = useCallback((bookingId: string) => {
     setSubmittedModal(null);
     setNewlySubmittedId(bookingId);
-    setActiveTab('requests');
+    setActiveTabState('requests');
+    silentTaskStart('task-05');
   }, []);
 
   const pendingCount = useMemo(
@@ -260,10 +287,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dataVersion,
       bumpDataVersion,
       detailRoomCode,
-      openRoomDetail: (code) => setDetailRoomCode(code),
+      openRoomDetail: (code) => {
+        silentTaskComplete('task-01');
+        silentTaskStart('task-02');
+        setDetailRoomCode(code);
+      },
       closeRoomDetail: () => setDetailRoomCode(null),
       roomFormPreset,
       openRoomForm: (preset) => {
+        silentTaskComplete('task-03');
+        silentTaskStart('task-04');
         setDetailRoomCode(null);
         setRoomFormPreset(preset ?? {});
       },
@@ -298,6 +331,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       activeTab,
+      setActiveTab,
       myBookings,
       refreshBookings,
       equipmentDateRange,

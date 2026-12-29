@@ -23,7 +23,18 @@ import type {
   EquipmentAvailabilityItem,
   PublicSlotCell,
   PublicUser,
+  UsabilitySession,
+  UsabilitySessionsResponse,
+  UsabilityTaskId,
 } from '../types/booking.ts';
+import {
+  buildUsabilityExportFilename,
+  buildUsabilityTxtReport,
+  createInitialUsabilityTasks,
+  formatWallDateTime,
+  getTodayWallDate,
+  USABILITY_TASK_ID_SET,
+} from '../shared/usability.ts';
 
 interface StoredUserAccount extends PublicUser {
   salt: string;
@@ -40,6 +51,8 @@ interface StoreFile {
   bookings: BookingRecord[];
   seq: number;
   adminAuth?: StoredAdminAuth;
+  usabilitySessions?: Record<string, UsabilitySession>;
+  activeUsabilityParticipantId?: string | null;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -166,6 +179,10 @@ export function resetDemoStore(): StoreFile {
     bookings: createSeedBookings(),
     seq: 100,
     ...(current.adminAuth ? { adminAuth: current.adminAuth } : {}),
+    ...(current.usabilitySessions ? { usabilitySessions: current.usabilitySessions } : {}),
+    ...(current.activeUsabilityParticipantId !== undefined
+      ? { activeUsabilityParticipantId: current.activeUsabilityParticipantId }
+      : {}),
   };
   writeStore(fresh);
   return fresh;
@@ -1002,3 +1019,357 @@ export function buildCsvFromBookings(bookings: BookingRecord[]): string {
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 
+// ---------------- Silent & Admin Usability Testing Sessions ----------------
+
+function normalizeParticipantId(raw: string): string {
+  return raw.trim().replace(/\s+/g, '-').slice(0, 64);
+}
+
+function isValidWallDate(dateStr: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
+}
+
+function clampDurationSeconds(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  return Number(Math.max(0, Math.min(86400, n)).toFixed(2));
+}
+
+function ensureSessionMap(store: StoreFile): Record<string, UsabilitySession> {
+  if (!store.usabilitySessions || typeof store.usabilitySessions !== 'object') {
+    store.usabilitySessions = {};
+  }
+  return store.usabilitySessions;
+}
+
+function refreshSessionEndTimestamp(session: UsabilitySession): void {
+  const allResolved = session.tasks.every(
+    (t) => t.status === 'completed' || t.status === 'aborted'
+  );
+  if (allResolved) {
+    if (!session.experimentEndedAt) {
+      session.experimentEndedAt = formatWallDateTime();
+    }
+  } else {
+    session.experimentEndedAt = null;
+  }
+}
+
+export function listUsabilitySessions(): UsabilitySessionsResponse {
+  const store = readStore();
+  const map = store.usabilitySessions || {};
+  const sessions = Object.values(map).sort((a, b) =>
+    (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)
+  );
+  const activeId =
+    store.activeUsabilityParticipantId && map[store.activeUsabilityParticipantId]
+      ? store.activeUsabilityParticipantId
+      : null;
+  return {
+    activeParticipantId: activeId,
+    sessions,
+  };
+}
+
+export function getUsabilitySession(participantId: string): UsabilitySession | null {
+  const key = normalizeParticipantId(participantId);
+  if (!key) return null;
+  const store = readStore();
+  return store.usabilitySessions?.[key] || null;
+}
+
+export function createUsabilitySession(payload: {
+  participantId: string;
+  experimentDate?: string;
+  notes?: string;
+  setActive?: boolean;
+}): { ok: boolean; error?: string; session?: UsabilitySession; activeParticipantId?: string | null } {
+  const participantId = normalizeParticipantId(payload.participantId || '');
+  if (!participantId) {
+    return { ok: false, error: '請輸入受測者編號（例如 P001）。' };
+  }
+  const store = readStore();
+  const map = ensureSessionMap(store);
+  if (map[participantId]) {
+    return { ok: false, error: `受測者編號「${participantId}」已存在，請改用其他編號或直接載入既有紀錄。` };
+  }
+  const nowStr = formatWallDateTime();
+  const experimentDate =
+    payload.experimentDate && isValidWallDate(payload.experimentDate)
+      ? payload.experimentDate
+      : getTodayWallDate();
+
+  const session: UsabilitySession = {
+    participantId,
+    studentId: null,
+    experimentDate,
+    notes: String(payload.notes || '').trim().slice(0, 500),
+    createdAt: nowStr,
+    updatedAt: nowStr,
+    experimentStartedAt: null,
+    experimentEndedAt: null,
+    exportedAt: null,
+    autoCreated: false,
+    tasks: createInitialUsabilityTasks(),
+  };
+
+  map[participantId] = session;
+  if (payload.setActive !== false) {
+    store.activeUsabilityParticipantId = participantId;
+  }
+  writeStore(store);
+  return {
+    ok: true,
+    session,
+    activeParticipantId: store.activeUsabilityParticipantId ?? null,
+  };
+}
+
+export function setActiveUsabilityParticipant(
+  participantId: string | null
+): { ok: boolean; error?: string; activeParticipantId?: string | null } {
+  const store = readStore();
+  const map = ensureSessionMap(store);
+  if (participantId === null || participantId === '') {
+    store.activeUsabilityParticipantId = null;
+    writeStore(store);
+    return { ok: true, activeParticipantId: null };
+  }
+  const key = normalizeParticipantId(participantId);
+  if (!map[key]) {
+    return { ok: false, error: '找不到指定的受測者紀錄。' };
+  }
+  store.activeUsabilityParticipantId = key;
+  writeStore(store);
+  return { ok: true, activeParticipantId: key };
+}
+
+export function recordSilentUsabilityEvent(
+  studentId: string,
+  payload: {
+    taskId?: string;
+    action?: string;
+    durationSeconds?: number;
+    wallStartMs?: number;
+    wallEndMs?: number;
+  }
+): void {
+  if (!payload.taskId || !USABILITY_TASK_ID_SET.has(payload.taskId)) return;
+  if (payload.action !== 'start' && payload.action !== 'complete') return;
+
+  const taskId = payload.taskId as UsabilityTaskId;
+  const store = readStore();
+  const map = ensureSessionMap(store);
+  const nowDate = new Date();
+  const nowStr = formatWallDateTime(nowDate);
+  const today = getTodayWallDate(nowDate);
+
+  let targetId =
+    store.activeUsabilityParticipantId && map[store.activeUsabilityParticipantId]
+      ? store.activeUsabilityParticipantId
+      : null;
+
+  if (!targetId) {
+    const safeStudent = normalizeParticipantId(studentId) || 'student';
+    targetId = `AUTO-${safeStudent}-${today}`;
+    if (!map[targetId]) {
+      map[targetId] = {
+        participantId: targetId,
+        studentId,
+        experimentDate: today,
+        notes: '系統自動建立（後台未指定受測者編號）',
+        createdAt: nowStr,
+        updatedAt: nowStr,
+        experimentStartedAt: nowStr,
+        experimentEndedAt: null,
+        exportedAt: null,
+        autoCreated: true,
+        tasks: createInitialUsabilityTasks(),
+      };
+    }
+  }
+
+  const session = map[targetId];
+  const task = session.tasks.find((t) => t.id === taskId);
+  if (!task) return;
+
+  // Never overwrite manual admin recordings or finalized tasks
+  if (task.source === 'manual') return;
+  if (task.status === 'completed' || task.status === 'aborted') return;
+
+  if (!session.studentId) {
+    session.studentId = studentId;
+  }
+
+  const wallStartDate =
+    typeof payload.wallStartMs === 'number' && Number.isFinite(payload.wallStartMs)
+      ? new Date(payload.wallStartMs)
+      : nowDate;
+  const wallEndDate =
+    typeof payload.wallEndMs === 'number' && Number.isFinite(payload.wallEndMs)
+      ? new Date(payload.wallEndMs)
+      : nowDate;
+
+  if (payload.action === 'start') {
+    if (task.status === 'running') return;
+    task.status = 'running';
+    task.source = 'auto';
+    task.startedAt = formatWallDateTime(wallStartDate);
+    task.endedAt = null;
+    task.durationSeconds = null;
+    task.runningWallStartMs = wallStartDate.getTime();
+    if (!session.experimentStartedAt) {
+      session.experimentStartedAt = task.startedAt;
+    }
+  } else if (payload.action === 'complete') {
+    const startMs =
+      task.runningWallStartMs ??
+      (typeof payload.wallStartMs === 'number' && Number.isFinite(payload.wallStartMs)
+        ? payload.wallStartMs
+        : wallEndDate.getTime());
+    const fallbackSeconds = Math.max(0, (wallEndDate.getTime() - startMs) / 1000);
+    task.status = 'completed';
+    task.source = 'auto';
+    task.durationSeconds = clampDurationSeconds(
+      payload.durationSeconds !== undefined ? payload.durationSeconds : fallbackSeconds
+    );
+    task.startedAt = task.startedAt || formatWallDateTime(new Date(startMs));
+    task.endedAt = formatWallDateTime(wallEndDate);
+    task.runningWallStartMs = null;
+    if (!session.experimentStartedAt) {
+      session.experimentStartedAt = task.startedAt;
+    }
+    refreshSessionEndTimestamp(session);
+  }
+
+  session.updatedAt = nowStr;
+  writeStore(store);
+}
+
+export function applyAdminUsabilityTaskAction(
+  participantId: string,
+  payload: {
+    taskId?: string;
+    action?: string;
+    durationSeconds?: number;
+    wallStartMs?: number;
+    wallEndMs?: number;
+  }
+): { ok: boolean; error?: string; session?: UsabilitySession } {
+  const key = normalizeParticipantId(participantId);
+  if (!key) return { ok: false, error: '無效的受測者編號。' };
+  if (!payload.taskId || !USABILITY_TASK_ID_SET.has(payload.taskId)) {
+    return { ok: false, error: '無效的任務編號。' };
+  }
+  if (!['start', 'complete', 'abort', 'reset'].includes(payload.action || '')) {
+    return { ok: false, error: '無效的計時操作。' };
+  }
+
+  const store = readStore();
+  const map = ensureSessionMap(store);
+  const session = map[key];
+  if (!session) return { ok: false, error: '找不到指定的受測者紀錄。' };
+
+  const task = session.tasks.find((t) => t.id === payload.taskId);
+  if (!task) return { ok: false, error: '找不到指定的任務。' };
+
+  const nowDate = new Date();
+  const nowStr = formatWallDateTime(nowDate);
+  const startDate =
+    typeof payload.wallStartMs === 'number' && Number.isFinite(payload.wallStartMs)
+      ? new Date(payload.wallStartMs)
+      : nowDate;
+  const endDate =
+    typeof payload.wallEndMs === 'number' && Number.isFinite(payload.wallEndMs)
+      ? new Date(payload.wallEndMs)
+      : nowDate;
+
+  if (payload.action === 'start') {
+    task.status = 'running';
+    task.source = 'manual';
+    task.startedAt = formatWallDateTime(startDate);
+    task.endedAt = null;
+    task.durationSeconds = null;
+    task.runningWallStartMs = startDate.getTime();
+    if (!session.experimentStartedAt) {
+      session.experimentStartedAt = task.startedAt;
+    }
+    session.experimentEndedAt = null;
+  } else if (payload.action === 'complete') {
+    if (task.status !== 'running' && task.runningWallStartMs === null) {
+      return { ok: false, error: '請先點擊「開始計時」才能完成此任務。' };
+    }
+    const baseStartMs = task.runningWallStartMs ?? startDate.getTime();
+    const fallbackSec = Math.max(0, (endDate.getTime() - baseStartMs) / 1000);
+    task.status = 'completed';
+    task.source = 'manual';
+    task.durationSeconds = clampDurationSeconds(
+      payload.durationSeconds !== undefined ? payload.durationSeconds : fallbackSec
+    );
+    task.startedAt = task.startedAt || formatWallDateTime(new Date(baseStartMs));
+    task.endedAt = formatWallDateTime(endDate);
+    task.runningWallStartMs = null;
+    refreshSessionEndTimestamp(session);
+  } else if (payload.action === 'abort') {
+    task.status = 'aborted';
+    task.source = 'manual';
+    task.durationSeconds = null;
+    task.startedAt = task.startedAt || formatWallDateTime(startDate);
+    task.endedAt = formatWallDateTime(endDate);
+    task.runningWallStartMs = null;
+    refreshSessionEndTimestamp(session);
+  } else if (payload.action === 'reset') {
+    task.status = 'pending';
+    task.source = 'none';
+    task.durationSeconds = null;
+    task.startedAt = null;
+    task.endedAt = null;
+    task.runningWallStartMs = null;
+    session.experimentEndedAt = null;
+  }
+
+  session.updatedAt = nowStr;
+  writeStore(store);
+  return { ok: true, session };
+}
+
+export function deleteUsabilitySession(
+  participantId: string
+): { ok: boolean; error?: string; activeParticipantId?: string | null } {
+  const key = normalizeParticipantId(participantId);
+  const store = readStore();
+  const map = ensureSessionMap(store);
+  if (!map[key]) {
+    return { ok: false, error: '找不到指定的受測者紀錄。' };
+  }
+  delete map[key];
+  if (store.activeUsabilityParticipantId === key) {
+    store.activeUsabilityParticipantId = null;
+  }
+  writeStore(store);
+  return {
+    ok: true,
+    activeParticipantId: store.activeUsabilityParticipantId ?? null,
+  };
+}
+
+export function exportUsabilitySessionTxt(
+  participantId: string
+): { ok: boolean; filename?: string; content?: string; error?: string } {
+  const key = normalizeParticipantId(participantId);
+  const store = readStore();
+  const map = ensureSessionMap(store);
+  const session = map[key];
+  if (!session) {
+    return { ok: false, error: '找不到指定的受測者紀錄。' };
+  }
+  const nowStr = formatWallDateTime();
+  session.exportedAt = nowStr;
+  session.updatedAt = nowStr;
+  writeStore(store);
+  return {
+    ok: true,
+    filename: buildUsabilityExportFilename(session),
+    content: `\uFEFF${buildUsabilityTxtReport(session)}`,
+  };
+}

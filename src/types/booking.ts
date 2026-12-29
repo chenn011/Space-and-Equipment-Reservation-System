@@ -194,3 +194,45 @@ export interface AdminOverviewResponse {
   roomUtilizationToday: AdminRoomUtilizationItem[];
 }
 
+export type UsabilityTaskId =
+  | 'task-01'
+  | 'task-02'
+  | 'task-03'
+  | 'task-04'
+  | 'task-05'
+  | 'task-06';
+
+export type UsabilityTaskStatus = 'pending' | 'running' | 'completed' | 'aborted';
+
+export type UsabilityTaskSource = 'none' | 'auto' | 'manual';
+
+export interface UsabilityTaskRecord {
+  id: UsabilityTaskId;
+  code: string;
+  name: string;
+  status: UsabilityTaskStatus;
+  source: UsabilityTaskSource;
+  durationSeconds: number | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  runningWallStartMs: number | null;
+}
+
+export interface UsabilitySession {
+  participantId: string;
+  studentId?: string | null;
+  experimentDate: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+  experimentStartedAt: string | null;
+  experimentEndedAt: string | null;
+  exportedAt: string | null;
+  autoCreated?: boolean;
+  tasks: UsabilityTaskRecord[];
+}
+
+export interface UsabilitySessionsResponse {
+  activeParticipantId: string | null;
+  sessions: UsabilitySession[];
+}

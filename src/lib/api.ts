@@ -8,6 +8,9 @@ import type {
   EquipmentAvailabilityItem,
   PublicSlotCell,
   PublicUser,
+  UsabilitySession,
+  UsabilitySessionsResponse,
+  UsabilityTaskId,
 } from '../types/booking';
 
 const JSON_HEADERS = {
@@ -212,4 +215,63 @@ export const api = {
     }
     return `/api/admin/export.csv?${params.toString()}`;
   },
+
+  // ---------------- Admin Usability Testing APIs ----------------
+  adminGetUsabilitySessions: () =>
+    request<UsabilitySessionsResponse & { error?: string }>('/api/admin/usability/sessions', {
+      method: 'GET',
+    }),
+
+  adminCreateUsabilitySession: (payload: {
+    participantId: string;
+    experimentDate: string;
+    notes?: string;
+    setActive?: boolean;
+  }) =>
+    request<{
+      ok?: boolean;
+      error?: string;
+      session?: UsabilitySession;
+      activeParticipantId?: string | null;
+    }>('/api/admin/usability/sessions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminSetActiveUsability: (participantId: string | null) =>
+    request<{ ok?: boolean; error?: string; activeParticipantId?: string | null }>(
+      '/api/admin/usability/active',
+      {
+        method: 'POST',
+        body: JSON.stringify({ participantId }),
+      }
+    ),
+
+  adminUsabilityTaskAction: (
+    participantId: string,
+    payload: {
+      taskId: UsabilityTaskId;
+      action: 'start' | 'complete' | 'abort' | 'reset';
+      durationSeconds?: number;
+      wallStartMs?: number;
+      wallEndMs?: number;
+    }
+  ) =>
+    request<{ ok?: boolean; error?: string; session?: UsabilitySession }>(
+      `/api/admin/usability/sessions/${encodeURIComponent(participantId)}/task`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adminDeleteUsabilitySession: (participantId: string) =>
+    request<{ ok?: boolean; error?: string; activeParticipantId?: string | null }>(
+      `/api/admin/usability/sessions/${encodeURIComponent(participantId)}`,
+      { method: 'DELETE' }
+    ),
+
+  adminUsabilityExportUrl: (participantId: string) =>
+    `/api/admin/usability/sessions/${encodeURIComponent(participantId)}/export.txt`,
 };
+

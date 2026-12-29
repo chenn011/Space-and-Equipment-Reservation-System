@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../lib/api';
+import { silentTaskComplete, silentTaskStart } from '../lib/silentTracker';
 import {
   EQUIPMENT_LIST,
   formatDateWithWeekday,
@@ -95,6 +96,16 @@ export function MyRequestsView() {
     return () => window.clearTimeout(timer);
   }, [newlySubmittedId]);
 
+  useEffect(() => {
+    if (myBookings.length === 0) return;
+    silentTaskStart('task-05');
+    const dwellTimer = window.setTimeout(() => {
+      silentTaskComplete('task-05');
+      silentTaskStart('task-06');
+    }, 1500);
+    return () => window.clearTimeout(dwellTimer);
+  }, [myBookings.length]);
+
   const getTitle = (b: BookingRecord): string => {
     if (b.type === 'room') {
       return `${b.roomCode} · ${formatDateWithWeekday(b.date || '')} · ${formatHourRange(
@@ -134,6 +145,7 @@ export function MyRequestsView() {
     if (!cancelTarget) return;
     const res = await api.cancelBooking(cancelTarget.id);
     if (res.ok) {
+      silentTaskComplete('task-06');
       showToast('已取消申請，該時段或器材數量已釋出');
       bumpDataVersion();
     } else {

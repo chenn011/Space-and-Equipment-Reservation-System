@@ -19,6 +19,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Timer,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ import type {
   BookingRecord,
   BookingStatus,
 } from '../types/booking';
+import { AdminUsabilityTab } from './AdminUsabilityTab';
 import { BookingStatusBadge } from './StatusPill';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -95,6 +97,7 @@ export function AdminConsoleView({ onClose }: { onClose: () => void }) {
 
   const [authStatus, setAuthStatus] = useState<AdminAuthStatus | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [adminTab, setAdminTab] = useState<'bookings' | 'usability'>('bookings');
 
   // Setup / Login form state
   const [passcode, setPasscode] = useState('');
@@ -594,6 +597,46 @@ export function AdminConsoleView({ onClose }: { onClose: () => void }) {
         ) : (
           /* Authenticated Dashboard */
           <div className="space-y-6">
+            {/* Admin Workspace Mode Tabs */}
+            <nav
+              aria-label="管理後台功能分頁"
+              className="flex flex-wrap items-center gap-2 border-b border-[var(--border-line)] pb-3"
+            >
+              <button
+                type="button"
+                onClick={() => setAdminTab('bookings')}
+                className={`flex min-h-[42px] cursor-pointer items-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition-colors ${
+                  adminTab === 'bookings'
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                    : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <Building2 className="h-4 w-4" aria-hidden="true" />
+                <span>前台租借管理</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminTab('usability')}
+                className={`flex min-h-[42px] cursor-pointer items-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition-colors ${
+                  adminTab === 'usability'
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                    : 'border-[var(--border-line)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <Timer className="h-4 w-4" aria-hidden="true" />
+                <span>使用性測試計時</span>
+              </button>
+            </nav>
+
+            {adminTab === 'usability' ? (
+              <AdminUsabilityTab
+                showToast={showToast}
+                onUnauthorized={() =>
+                  setAuthStatus((prev) => (prev ? { ...prev, authenticated: false } : prev))
+                }
+              />
+            ) : (
+              <>
             {/* Heading & Global Actions */}
             <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
               <div>
@@ -1222,6 +1265,8 @@ export function AdminConsoleView({ onClose }: { onClose: () => void }) {
                 </>
               )}
             </section>
+              </>
+            )}
           </div>
         )}
       </main>
